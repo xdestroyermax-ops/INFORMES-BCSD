@@ -944,11 +944,8 @@
     serverTimestamp
   } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-  // =========================================================================
-  // 1. PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE (Console -> Configuración del proyecto)
-  // =========================================================================
   const firebaseConfig = {
-    apiKey: "AIzaSyBJ07FXx8GxXkSE-PdH86FRMJS67eQCFsg",
+    apiKey: "AIzaSyBJO7FXx8GxXkSE-PdH86FRMJS67eQCFsg",
     authDomain: "bcsd-informes.firebaseapp.com",
     projectId: "bcsd-informes",
     storageBucket: "bcsd-informes.firebasestorage.app",
@@ -959,7 +956,6 @@
 
   const $ = id => document.getElementById(id);
 
-  // Check if config is still placeholder
   const isConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("PEGA_AQUI");
   if (!isConfigured) {
     $('firebaseConfigWarning').classList.remove('hidden');
@@ -974,7 +970,7 @@
 
   // ===== GLOBAL STATE =====
   let currentUser = null;
-  let currentProfile = null; // { nameIC, badge, email, role }
+  let currentProfile = null;
   let allReports = [];
   let unsubReports = null;
   let unsubUsers = null;
@@ -994,7 +990,7 @@
   }
 
   function escapeHtml(str) {
-    return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return String(str || '').replace(/&/g, '&').replace(/"/g, '"').replace(/</g, '<').replace(/>/g, '>');
   }
 
   function getFormattedNow() {
@@ -1116,7 +1112,7 @@
     });
   }
 
-  // ===== FIRESTORE: REPORTS (SHARED FOR ALL USERS, DELETE ONLY ADMIN) =====
+  // ===== FIRESTORE: REPORTS =====
   function subscribeReports() {
     if (unsubReports) unsubReports();
     const q = query(collection(db, 'reports'), orderBy('createdAt', 'desc'));
