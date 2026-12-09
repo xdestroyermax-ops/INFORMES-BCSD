@@ -594,6 +594,7 @@
 
     <nav class="nav-tabs">
       <button class="nav-tab active" data-tab="report">📋 Informe</button>
+      <button class="nav-tab" data-tab="cod9">🚨 Cód. 9 / BYC</button>
       <button class="nav-tab" data-tab="miranda">⚖️ Derechos</button>
       <button class="nav-tab" data-tab="codes">📻 Códigos</button>
       <button class="nav-tab" data-tab="history">🗂️ Informes (<span id="histCount">0</span>)</button>
@@ -814,6 +815,120 @@
       </div>
     </section>
 
+    <!-- TAB 1.5: CÓD. 9 / PLANTILLAS POLICIALES (BYC Y VEHÍCULOS) -->
+    <section id="tab-cod9" class="tab-pane">
+      <div style="display:grid; gap:18px; max-width:1280px; margin:0 auto;">
+
+        <!-- 1. BÚSQUEDA Y CAPTURA (CIUDADANO) -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">1. Búsqueda y Captura (Cód. 9) <span class="status-pill pill-warn" style="margin-left:6px; text-transform:none;">Perfil ciudadano</span></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="bycPullFromReportBtn">📥 Traer del informe</button>
+              <button type="button" class="btn btn-sm btn-danger" id="bycClearBtn">🗑️ Limpiar</button>
+              <button type="button" class="btn btn-gold btn-sm" id="copyBycCitizenBtn">📋 Copiar nota</button>
+            </div>
+          </div>
+          <div class="mdt-grid" style="grid-template-columns: 1.15fr 0.85fr;">
+            <div class="form-grid">
+              <div class="field">
+                <label>Nº de informe IC (#)</label>
+                <input type="text" id="bycReportNum" placeholder="Ej: 1452 (solo número)" />
+              </div>
+              <div class="field">
+                <label>Fecha de colocación (xx/xx/xxxx)</label>
+                <div class="input-row">
+                  <input type="text" id="bycDate" />
+                  <button type="button" class="btn btn-sm" id="bycTodayBtn">🕒 Hoy</button>
+                </div>
+              </div>
+              <div class="field full">
+                <label>Motivo de la búsqueda y captura</label>
+                <input type="text" id="bycReason" placeholder="Ej: Robo a mano armada (211) y fuga de la autoridad" />
+              </div>
+              <div class="field full">
+                <label>Pendiente interrogar / Multas a colocar</label>
+                <textarea id="bycFines" style="min-height:68px;" placeholder="Ej: Interrogar por implicación en 487 y colocar multas por huida (254-V) y conducción temeraria."></textarea>
+              </div>
+            </div>
+            <div>
+              <label style="display:block; margin-bottom:6px;">Vista previa — Nota para el perfil ciudadano</label>
+              <div id="bycCitizenPreview" class="preview-box" style="min-height:150px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2.1 CONFISCADO DE VEHÍCULO -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">2.1 Confiscado de Vehículo <span class="status-pill pill-warn" style="margin-left:6px; text-transform:none;">Perfil del ciudadano</span></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="confPullVehiclesBtn">📥 Traer vehículos del informe</button>
+              <button type="button" class="btn btn-sm" id="confAddVehicleBtn">+ Añadir vehículo</button>
+              <button type="button" class="btn btn-gold btn-sm" id="copyConfiscatedBtn">📋 Copiar nota</button>
+            </div>
+          </div>
+          <div class="mdt-grid" style="grid-template-columns: 1.15fr 0.85fr;">
+            <div>
+              <div class="field" style="margin-bottom:10px; max-width:260px;">
+                <label>Nº de informe IC (#)</label>
+                <input type="text" id="confReportNum" placeholder="Ej: 1452" />
+              </div>
+              <div id="confVehiclesList"></div>
+            </div>
+            <div>
+              <label style="display:block; margin-bottom:6px;">Vista previa — Nota para el perfil del ciudadano</label>
+              <div id="confPreview" class="preview-box" style="min-height:150px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2.2 BYC DE VEHÍCULO -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">2.2 BYC de Vehículo (Cód. 9) <span class="status-pill pill-warn" style="margin-left:6px; text-transform:none;">Perfil del vehículo</span></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" id="vehBycPullFromReportBtn">📥 Traer motivo del informe</button>
+              <button type="button" class="btn btn-sm btn-danger" id="vehBycClearBtn">🗑️ Limpiar</button>
+              <button type="button" class="btn btn-gold btn-sm" id="copyVehBycBtn">📋 Copiar nota</button>
+            </div>
+          </div>
+          <div class="mdt-grid" style="grid-template-columns: 1.15fr 0.85fr;">
+            <div class="form-grid">
+              <div class="field">
+                <label>Agente solicitante (Nombre y nº placa)</label>
+                <input type="text" id="vehBycOfficer" placeholder="Ej: DPS AKIL BRAWN #312" />
+              </div>
+              <div class="field">
+                <label>Nº de informe IC (#)</label>
+                <input type="text" id="vehBycReportNum" placeholder="Ej: 1452" />
+              </div>
+              <div class="field">
+                <label>Fecha (xx/xx/xxxx)</label>
+                <input type="text" id="vehBycDate" />
+              </div>
+              <div class="field">
+                <label>Hora (xx:xx)</label>
+                <div class="input-row">
+                  <input type="text" id="vehBycTime" />
+                  <button type="button" class="btn btn-sm" id="vehBycNowBtn">🕒 Ahora</button>
+                </div>
+              </div>
+              <div class="field full">
+                <label>Motivo de la búsqueda y captura del vehículo</label>
+                <input type="text" id="vehBycReason" placeholder="Ej: Utilizado en huida tras robo mayor (487)" />
+              </div>
+            </div>
+            <div>
+              <label style="display:block; margin-bottom:6px;">Vista previa — Nota para el perfil del vehículo</label>
+              <div id="vehBycPreview" class="preview-box" style="min-height:150px;"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
     <!-- TAB 2: DERECHOS MIRANDA -->
     <section id="tab-miranda" class="tab-pane">
       <div class="miranda-container">
@@ -944,6 +1059,9 @@
     serverTimestamp
   } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+  // =========================================================================
+  // 1. PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE (Console -> Configuración del proyecto)
+  // =========================================================================
   const firebaseConfig = {
     apiKey: "AIzaSyBJO7FXx8GxXkSE-PdH86FRMJS67eQCFsg",
     authDomain: "bcsd-informes.firebaseapp.com",
@@ -956,6 +1074,7 @@
 
   const $ = id => document.getElementById(id);
 
+  // Check if config is still placeholder
   const isConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("PEGA_AQUI");
   if (!isConfigured) {
     $('firebaseConfigWarning').classList.remove('hidden');
@@ -970,7 +1089,7 @@
 
   // ===== GLOBAL STATE =====
   let currentUser = null;
-  let currentProfile = null;
+  let currentProfile = null; // { nameIC, badge, email, role }
   let allReports = [];
   let unsubReports = null;
   let unsubUsers = null;
@@ -990,7 +1109,7 @@
   }
 
   function escapeHtml(str) {
-    return String(str || '').replace(/&/g, '&').replace(/"/g, '"').replace(/</g, '<').replace(/>/g, '>');
+    return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   function getFormattedNow() {
@@ -1094,6 +1213,10 @@
 
       $('headerOfficer').textContent = displayOfficer;
       $('officerInput').value = currentProfile.nameIC;
+      if ($('vehBycOfficer') && !$('vehBycOfficer').value.trim()) {
+        $('vehBycOfficer').value = `${currentProfile.nameIC} #${currentProfile.badge}`;
+        updateCod9Previews();
+      }
       $('roleBadge').textContent = isAdmin ? 'ADMIN' : 'AGENTE';
       $('roleBadge').className = isAdmin ? 'status-pill pill-admin' : 'status-pill pill-warn';
 
@@ -1112,7 +1235,7 @@
     });
   }
 
-  // ===== FIRESTORE: REPORTS =====
+  // ===== FIRESTORE: REPORTS (SHARED FOR ALL USERS, DELETE ONLY ADMIN) =====
   function subscribeReports() {
     if (unsubReports) unsubReports();
     const q = query(collection(db, 'reports'), orderBy('createdAt', 'desc'));
@@ -1811,13 +1934,182 @@ REGLAS:
     });
   });
 
+  // ===== CÓD. 9 / PLANTILLAS POLICIALES =====
+  let confVehicles = [{ model: '', plate: '' }];
+
+  function getDateOnly() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+  }
+
+  function getTimeOnly() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function cleanReportNum(val) {
+    const v = String(val || '').trim().replace(/^#+/, '');
+    return v || 'xxxx';
+  }
+
+  function buildBycCitizenText() {
+    const reason = $('bycReason').value.trim() || '(motivo)';
+    const num = cleanReportNum($('bycReportNum').value);
+    const date = $('bycDate').value.trim() || 'xx/xx/xxxx';
+    const fines = $('bycFines').value.trim() || '....';
+    return `Sujeto en búsqueda y captura por ${reason}, en relación al informe #${num} y colocado el día ${date}. Pendiente interrogar / colocar las siguientes multas en caso de que proceda: ${fines}`;
+  }
+
+  function buildConfiscatedText() {
+    const num = cleanReportNum($('confReportNum').value);
+    const lines = confVehicles.map(v => {
+      const m = v.model.trim() || '(Modelo del vehículo)';
+      const p = v.plate.trim() || '(matrícula)';
+      return `${m} con matrícula ${p} confiscado en relación al informe #${num}`;
+    });
+    return `Vehículo confiscado
+
+${lines.join('
+
+')}`;
+  }
+
+  function buildVehBycText() {
+    const officer = $('vehBycOfficer').value.trim() || '(nombre y nº placa)';
+    const date = $('vehBycDate').value.trim() || 'xx/xx/xxxx';
+    const time = $('vehBycTime').value.trim() || 'xx:xx';
+    const reason = $('vehBycReason').value.trim() || '(motivo)';
+    const num = cleanReportNum($('vehBycReportNum').value);
+    return `Vehículo en búsqueda y captura solicitada por ${officer} el día ${date} a las ${time} por ${reason} en relación al informe #${num}`;
+  }
+
+  function updateCod9Previews() {
+    $('bycCitizenPreview').textContent = buildBycCitizenText();
+    $('confPreview').textContent = buildConfiscatedText();
+    $('vehBycPreview').textContent = buildVehBycText();
+  }
+
+  function renderConfVehicles() {
+    const container = $('confVehiclesList');
+    container.innerHTML = '';
+    confVehicles.forEach((v, idx) => {
+      const div = document.createElement('div');
+      div.className = 'dyn-item dyn-item-vehicle';
+      div.innerHTML = `
+        <div class="field">
+          <label>Modelo del vehículo ${idx + 1}</label>
+          <input type="text" value="${escapeHtml(v.model)}" placeholder="Ej: Primo negro" data-cvidx="${idx}" data-cvfield="model" />
+        </div>
+        <div class="field">
+          <label>Matrícula</label>
+          <input type="text" value="${escapeHtml(v.plate)}" placeholder="Ej: ZF79KLZ5" data-cvidx="${idx}" data-cvfield="plate" />
+        </div>
+        <button type="button" class="btn btn-sm btn-danger" data-cvdel="${idx}" ${confVehicles.length === 1 ? 'disabled' : ''}>✕</button>
+      `;
+      container.appendChild(div);
+    });
+
+    container.querySelectorAll('input').forEach(inp => {
+      inp.addEventListener('input', e => {
+        const i = Number(e.target.dataset.cvidx);
+        const f = e.target.dataset.cvfield;
+        confVehicles[i][f] = f === 'plate' ? e.target.value.toUpperCase() : e.target.value;
+        updateCod9Previews();
+      });
+    });
+
+    container.querySelectorAll('[data-cvdel]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        confVehicles.splice(Number(e.target.dataset.cvdel), 1);
+        renderConfVehicles();
+        updateCod9Previews();
+      });
+    });
+  }
+
+  ['bycReportNum', 'bycDate', 'bycReason', 'bycFines', 'confReportNum', 'vehBycOfficer', 'vehBycReportNum', 'vehBycDate', 'vehBycTime', 'vehBycReason'].forEach(id => {
+    $(id).addEventListener('input', updateCod9Previews);
+  });
+
+  $('bycTodayBtn').addEventListener('click', () => { $('bycDate').value = getDateOnly(); updateCod9Previews(); });
+  $('vehBycNowBtn').addEventListener('click', () => { $('vehBycDate').value = getDateOnly(); $('vehBycTime').value = getTimeOnly(); updateCod9Previews(); });
+
+  $('bycPullFromReportBtn').addEventListener('click', () => {
+    const title = $('reportTitle').value.trim();
+    if (title) $('bycReason').value = title;
+    const pend = $('pendingText').value.trim();
+    if (pend && pend !== 'Ninguno.') $('bycFines').value = pend;
+    updateCod9Previews();
+    showToast('📥 Datos traídos del informe actual');
+  });
+
+  $('bycClearBtn').addEventListener('click', () => {
+    $('bycReportNum').value = '';
+    $('bycDate').value = getDateOnly();
+    $('bycReason').value = '';
+    $('bycFines').value = '';
+    updateCod9Previews();
+  });
+
+  $('confAddVehicleBtn').addEventListener('click', () => {
+    confVehicles.push({ model: '', plate: '' });
+    renderConfVehicles();
+    updateCod9Previews();
+  });
+
+  $('confPullVehiclesBtn').addEventListener('click', () => {
+    const valid = vehicles.filter(v => v.model.trim() || v.plate.trim());
+    if (!valid.length) return showToast('No hay vehículos rellenos en el informe actual');
+    confVehicles = valid.map(v => ({ model: v.model, plate: v.plate }));
+    renderConfVehicles();
+    updateCod9Previews();
+    showToast('📥 Vehículos traídos del informe');
+  });
+
+  $('vehBycPullFromReportBtn').addEventListener('click', () => {
+    const title = $('reportTitle').value.trim();
+    if (title) $('vehBycReason').value = title;
+    updateCod9Previews();
+    showToast('📥 Motivo traído del informe actual');
+  });
+
+  $('vehBycClearBtn').addEventListener('click', () => {
+    $('vehBycReportNum').value = '';
+    $('vehBycDate').value = getDateOnly();
+    $('vehBycTime').value = getTimeOnly();
+    $('vehBycReason').value = '';
+    updateCod9Previews();
+  });
+
+  $('copyBycCitizenBtn').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(buildBycCitizenText());
+    showToast('📋 Nota de Búsqueda y Captura copiada');
+  });
+
+  $('copyConfiscatedBtn').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(buildConfiscatedText());
+    showToast('📋 Nota de Vehículo Confiscado copiada');
+  });
+
+  $('copyVehBycBtn').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(buildVehBycText());
+    showToast('📋 Nota de BYC de Vehículo copiada');
+  });
+
   // ===== INIT =====
   $('reportDate').value = getFormattedNow();
+  $('bycDate').value = getDateOnly();
+  $('vehBycDate').value = getDateOnly();
+  $('vehBycTime').value = getTimeOnly();
   updateApiStatus();
   renderVehicles();
   renderSuspects();
+  renderConfVehicles();
   renderCodesRef();
   updatePreview();
+  updateCod9Previews();
 </script>
 </body>
 </html>
