@@ -1060,6 +1060,9 @@
     serverTimestamp
   } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
+  // =========================================================================
+  // 1. PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE (Console -> Configuración del proyecto)
+  // =========================================================================
   const firebaseConfig = {
     apiKey: "AIzaSyBJO7FXx8GxXkSE-PdH86FRMJS67eQCFsg",
     authDomain: "bcsd-informes.firebaseapp.com",
@@ -1072,6 +1075,7 @@
 
   const $ = id => document.getElementById(id);
 
+  // Check if config is still placeholder
   const isConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("PEGA_AQUI");
   if (!isConfigured) {
     $('firebaseConfigWarning').classList.remove('hidden');
@@ -1086,7 +1090,7 @@
 
   // ===== GLOBAL STATE =====
   let currentUser = null;
-  let currentProfile = null;
+  let currentProfile = null; // { nameIC, badge, email, role }
   let allReports = [];
   let unsubReports = null;
   let unsubUsers = null;
@@ -1239,7 +1243,7 @@
     });
   }
 
-  // ===== FIRESTORE: REPORTS =====
+  // ===== FIRESTORE: REPORTS (SHARED FOR ALL USERS, DELETE ONLY ADMIN) =====
   function subscribeReports() {
     if (unsubReports) unsubReports();
     const q = query(collection(db, 'reports'), orderBy('createdAt', 'desc'));
@@ -1858,9 +1862,13 @@ REGLAS:
       text = text.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
       const parsed = JSON.parse(text);
 
-      if (parsed.procedimiento) $('procedureText').value = parsed.procedimiento.trim();
+      if (parsed.procedimiento) {
+        const procText = Array.isArray(parsed.procedimiento) ? parsed.procedimiento.join('\n\n') : String(parsed.procedimiento);
+        $('procedureText').value = procText.trim();
+      }
       if (parsed.pendientes && (!$('pendingText').value.trim() || $('pendingText').value.trim() === 'Ninguno.')) {
-        $('pendingText').value = parsed.pendientes.trim();
+        const pendText = Array.isArray(parsed.pendientes) ? parsed.pendientes.map(x => `- ${x}`).join('\n') : String(parsed.pendientes);
+        $('pendingText').value = pendText.trim();
       }
       updatePreview();
       scheduleDraftSync();
