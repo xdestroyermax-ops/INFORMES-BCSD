@@ -603,6 +603,7 @@
 
     <div class="header-actions">
       <span id="roleBadge" class="status-pill pill-warn">USER</span>
+      <span id="syncStatusBadge" class="status-pill pill-warn" title="Sincronización de borrador entre móvil y PC">Sync: Off</span>
       <span id="apiStatusBadge" class="status-pill pill-warn">IA: Off</span>
       <span id="discordStatusBadge" class="status-pill pill-warn">Discord: Off</span>
       <button class="btn btn-sm" id="openApiModalBtn">⚙️</button>
@@ -1059,9 +1060,6 @@
     serverTimestamp
   } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-  // =========================================================================
-  // 1. PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE (Console -> Configuración del proyecto)
-  // =========================================================================
   const firebaseConfig = {
     apiKey: "AIzaSyBJO7FXx8GxXkSE-PdH86FRMJS67eQCFsg",
     authDomain: "bcsd-informes.firebaseapp.com",
@@ -1074,7 +1072,6 @@
 
   const $ = id => document.getElementById(id);
 
-  // Check if config is still placeholder
   const isConfigured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("PEGA_AQUI");
   if (!isConfigured) {
     $('firebaseConfigWarning').classList.remove('hidden');
@@ -1089,10 +1086,14 @@
 
   // ===== GLOBAL STATE =====
   let currentUser = null;
-  let currentProfile = null; // { nameIC, badge, email, role }
+  let currentProfile = null;
   let allReports = [];
   let unsubReports = null;
   let unsubUsers = null;
+  let unsubDraft = null;
+  const clientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  let draftSaveTimer = null;
+  let isApplyingRemoteDraft = false;
 
   let vehicles = [{ model: '', plate: '' }];
   let suspects = [{ name: '', cid: '', desc: '' }];
@@ -1185,6 +1186,8 @@
   $('logoutBtn').addEventListener('click', async () => {
     if (unsubReports) unsubReports();
     if (unsubUsers) unsubUsers();
+    if (unsubDraft) unsubDraft();
+    clearTimeout(draftSaveTimer);
     await signOut(auth);
     showToast('Sesión cerrada');
   });
@@ -1232,10 +1235,11 @@
 
       updatePreview();
       subscribeReports();
+      subscribeLiveDraft();
     });
   }
 
-  // ===== FIRESTORE: REPORTS (SHARED FOR ALL USERS, DELETE ONLY ADMIN) =====
+  // ===== FIRESTORE: REPORTS =====
   function subscribeReports() {
     if (unsubReports) unsubReports();
     const q = query(collection(db, 'reports'), orderBy('createdAt', 'desc'));
@@ -1246,6 +1250,131 @@
     }, (err) => {
       console.error(err);
       showToast('❌ Error leyendo informes: ' + err.message);
+    });
+  }
+
+  // ===== FIRESTORE: LIVE DRAFT SYNC (MÓVIL <-> PC EN TIEMPO REAL) =====
+  function setSyncBadge(text, ok) {
+    const el = $('syncStatusBadge');
+    if (!el) return;
+    el.textContent = text;
+    el.className = ok ? 'status-pill pill-ok' : 'status-pill pill-warn';
+  }
+
+  function collectDraftData() {
+    return {
+      reportDate: $('reportDate').value,
+      reportTitle: $('reportTitle').value,
+      otherCodeSelect: $('otherCodeSelect').value,
+      suspectCountOverride: $('suspectCountOverride').value,
+      weaponsInput: $('weaponsInput').value,
+      hostagesInput: $('hostagesInput').value,
+      seizedItemsInput: $('seizedItemsInput').value,
+      locationInput: $('locationInput').value,
+      witnessesInput: $('witnessesInput').value,
+      rawNotes: $('rawNotes').value,
+      procedureText: $('procedureText').value,
+      pendingText: $('pendingText').value,
+      mandoInput: $('mandoInput').value,
+      negotiatorInput: $('negotiatorInput').value,
+      specialistsInput: $('specialistsInput').value,
+      vehicles: vehicles.map(v => ({ model: v.model || '', plate: v.plate || '' })),
+      suspects: suspects.map(s => ({ name: s.name || '', cid: s.cid || '', desc: s.desc || '' })),
+      activeTags: Array.from(activeTags),
+      bycReportNum: $('bycReportNum').value,
+      bycDate: $('bycDate').value,
+      bycReason: $('bycReason').value,
+      bycFines: $('bycFines').value,
+      confReportNum: $('confReportNum').value,
+      confVehicles: confVehicles.map(v => ({ model: v.model || '', plate: v.plate || '' })),
+      vehBycOfficer: $('vehBycOfficer').value,
+      vehBycReportNum: $('vehBycReportNum').value,
+      vehBycDate: $('vehBycDate').value,
+      vehBycTime: $('vehBycTime').value,
+      vehBycReason: $('vehBycReason').value,
+      updatedBy: clientId,
+      updatedAt: serverTimestamp()
+    };
+  }
+
+  function applyDraftData(d) {
+    if (!d) return;
+    isApplyingRemoteDraft = true;
+    try {
+      const simpleFields = [
+        'reportDate', 'reportTitle', 'otherCodeSelect', 'suspectCountOverride',
+        'weaponsInput', 'hostagesInput', 'seizedItemsInput', 'locationInput',
+        'witnessesInput', 'rawNotes', 'procedureText', 'pendingText',
+        'mandoInput', 'negotiatorInput', 'specialistsInput',
+        'bycReportNum', 'bycDate', 'bycReason', 'bycFines',
+        'confReportNum', 'vehBycOfficer', 'vehBycReportNum',
+        'vehBycDate', 'vehBycTime', 'vehBycReason'
+      ];
+      simpleFields.forEach(id => {
+        if (typeof d[id] === 'string' && $(id)) {
+          $(id).value = d[id];
+        }
+      });
+
+      if (Array.isArray(d.vehicles) && d.vehicles.length > 0) {
+        vehicles = d.vehicles.map(v => ({ model: v.model || '', plate: v.plate || '' }));
+      }
+      if (Array.isArray(d.suspects) && d.suspects.length > 0) {
+        suspects = d.suspects.map(s => ({ name: s.name || '', cid: s.cid || '', desc: s.desc || '' }));
+      }
+      if (Array.isArray(d.confVehicles) && d.confVehicles.length > 0) {
+        confVehicles = d.confVehicles.map(v => ({ model: v.model || '', plate: v.plate || '' }));
+      }
+      if (Array.isArray(d.activeTags)) {
+        activeTags = new Set(d.activeTags);
+        document.querySelectorAll('#tacticalChips .chip').forEach(ch => {
+          ch.classList.toggle('active', activeTags.has(ch.dataset.tag));
+        });
+      }
+
+      const currentTitle = ($('reportTitle').value || '').trim();
+      document.querySelectorAll('.code-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.title === currentTitle);
+      });
+
+      renderVehicles();
+      renderSuspects();
+      renderConfVehicles();
+      updatePreview();
+      updateCod9Previews();
+    } finally {
+      isApplyingRemoteDraft = false;
+    }
+  }
+
+  function scheduleDraftSync() {
+    if (!currentUser || !db || isApplyingRemoteDraft) return;
+    setSyncBadge('Sync: Guardando...', false);
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(async () => {
+      try {
+        await setDoc(doc(db, 'drafts', currentUser.uid), collectDraftData());
+        setSyncBadge('Sync: Al día', true);
+      } catch (err) {
+        console.error('Error guardando borrador:', err);
+        setSyncBadge('Sync: Sin permisos', false);
+      }
+    }, 450);
+  }
+
+  function subscribeLiveDraft() {
+    if (unsubDraft) unsubDraft();
+    setSyncBadge('Sync: Conectando...', false);
+    unsubDraft = onSnapshot(doc(db, 'drafts', currentUser.uid), (snap) => {
+      setSyncBadge('Sync: Al día', true);
+      if (!snap.exists()) return;
+      const data = snap.data();
+      if (data.updatedBy === clientId) return;
+      applyDraftData(data);
+    }, (err) => {
+      console.error('Error sincronizando borrador:', err);
+      setSyncBadge('Sync: Sin permisos', false);
+      showToast('⚠️ Falta activar la regla de drafts en Firestore');
     });
   }
 
@@ -1484,6 +1613,7 @@
         const f = e.target.dataset.vfield;
         vehicles[i][f] = f === 'plate' ? e.target.value.toUpperCase() : e.target.value;
         updatePreview();
+        scheduleDraftSync();
       });
     });
 
@@ -1492,6 +1622,7 @@
         vehicles.splice(Number(e.target.dataset.vdel), 1);
         renderVehicles();
         updatePreview();
+        scheduleDraftSync();
       });
     });
   }
@@ -1528,6 +1659,7 @@
         const f = e.target.dataset.sfield;
         suspects[i][f] = f === 'cid' ? e.target.value.toUpperCase() : e.target.value;
         updatePreview();
+        scheduleDraftSync();
       });
     });
 
@@ -1536,6 +1668,7 @@
         suspects.splice(Number(e.target.dataset.sdel), 1);
         renderSuspects();
         updatePreview();
+        scheduleDraftSync();
       });
     });
   }
@@ -1657,6 +1790,7 @@ En caso de que se requieran unidades especialistas
 
     $('procedureText').value = paragraphs.join('\n\n');
     updatePreview();
+    scheduleDraftSync();
     showToast('⚡ Borrador base montado al 80%');
   });
 
@@ -1729,6 +1863,7 @@ REGLAS:
         $('pendingText').value = parsed.pendientes.trim();
       }
       updatePreview();
+      scheduleDraftSync();
       showToast('✨ Informe redactado con IA');
     } catch (err) {
       showToast('❌ Error IA: ' + err.message);
@@ -1824,6 +1959,7 @@ REGLAS:
       $('reportTitle').value = btn.dataset.title;
       $('otherCodeSelect').value = '';
       updatePreview();
+      scheduleDraftSync();
     });
   });
 
@@ -1832,6 +1968,7 @@ REGLAS:
       document.querySelectorAll('.code-btn').forEach(b => b.classList.remove('active'));
       $('reportTitle').value = e.target.value;
       updatePreview();
+      scheduleDraftSync();
     }
   });
 
@@ -1840,6 +1977,7 @@ REGLAS:
       const tag = chip.dataset.tag;
       if (activeTags.has(tag)) { activeTags.delete(tag); chip.classList.remove('active'); }
       else { activeTags.add(tag); chip.classList.add('active'); }
+      scheduleDraftSync();
     });
   });
 
@@ -1849,9 +1987,9 @@ REGLAS:
     $('toggleOfficerLock').textContent = inp.readOnly ? '🔒' : '🔓';
   });
 
-  $('addVehicleBtn').addEventListener('click', () => { vehicles.push({ model: '', plate: '' }); renderVehicles(); });
-  $('addSuspectBtn').addEventListener('click', () => { suspects.push({ name: '', cid: '', desc: '' }); renderSuspects(); });
-  $('nowBtn').addEventListener('click', () => { $('reportDate').value = getFormattedNow(); updatePreview(); });
+  $('addVehicleBtn').addEventListener('click', () => { vehicles.push({ model: '', plate: '' }); renderVehicles(); scheduleDraftSync(); });
+  $('addSuspectBtn').addEventListener('click', () => { suspects.push({ name: '', cid: '', desc: '' }); renderSuspects(); scheduleDraftSync(); });
+  $('nowBtn').addEventListener('click', () => { $('reportDate').value = getFormattedNow(); updatePreview(); scheduleDraftSync(); });
 
   $('copyReportBtn').addEventListener('click', async () => {
     await navigator.clipboard.writeText(buildReportText());
@@ -1883,10 +2021,11 @@ REGLAS:
     renderVehicles();
     renderSuspects();
     updatePreview();
+    scheduleDraftSync();
   });
 
-  ['reportDate','reportTitle','suspectCountOverride','weaponsInput','hostagesInput','seizedItemsInput','locationInput','witnessesInput','procedureText','pendingText','mandoInput','negotiatorInput','officerInput','specialistsInput'].forEach(id => {
-    $(id).addEventListener('input', updatePreview);
+  ['reportDate','reportTitle','suspectCountOverride','weaponsInput','hostagesInput','seizedItemsInput','locationInput','witnessesInput','rawNotes','procedureText','pendingText','mandoInput','negotiatorInput','officerInput','specialistsInput'].forEach(id => {
+    $(id).addEventListener('input', () => { updatePreview(); scheduleDraftSync(); });
   });
 
   // ===== MIRANDA TIMER =====
@@ -2013,6 +2152,7 @@ REGLAS:
         const f = e.target.dataset.cvfield;
         confVehicles[i][f] = f === 'plate' ? e.target.value.toUpperCase() : e.target.value;
         updateCod9Previews();
+        scheduleDraftSync();
       });
     });
 
@@ -2021,16 +2161,17 @@ REGLAS:
         confVehicles.splice(Number(e.target.dataset.cvdel), 1);
         renderConfVehicles();
         updateCod9Previews();
+        scheduleDraftSync();
       });
     });
   }
 
   ['bycReportNum', 'bycDate', 'bycReason', 'bycFines', 'confReportNum', 'vehBycOfficer', 'vehBycReportNum', 'vehBycDate', 'vehBycTime', 'vehBycReason'].forEach(id => {
-    $(id).addEventListener('input', updateCod9Previews);
+    $(id).addEventListener('input', () => { updateCod9Previews(); scheduleDraftSync(); });
   });
 
-  $('bycTodayBtn').addEventListener('click', () => { $('bycDate').value = getDateOnly(); updateCod9Previews(); });
-  $('vehBycNowBtn').addEventListener('click', () => { $('vehBycDate').value = getDateOnly(); $('vehBycTime').value = getTimeOnly(); updateCod9Previews(); });
+  $('bycTodayBtn').addEventListener('click', () => { $('bycDate').value = getDateOnly(); updateCod9Previews(); scheduleDraftSync(); });
+  $('vehBycNowBtn').addEventListener('click', () => { $('vehBycDate').value = getDateOnly(); $('vehBycTime').value = getTimeOnly(); updateCod9Previews(); scheduleDraftSync(); });
 
   $('bycPullFromReportBtn').addEventListener('click', () => {
     const title = $('reportTitle').value.trim();
@@ -2038,6 +2179,7 @@ REGLAS:
     const pend = $('pendingText').value.trim();
     if (pend && pend !== 'Ninguno.') $('bycFines').value = pend;
     updateCod9Previews();
+    scheduleDraftSync();
     showToast('📥 Datos traídos del informe actual');
   });
 
@@ -2047,12 +2189,14 @@ REGLAS:
     $('bycReason').value = '';
     $('bycFines').value = '';
     updateCod9Previews();
+    scheduleDraftSync();
   });
 
   $('confAddVehicleBtn').addEventListener('click', () => {
     confVehicles.push({ model: '', plate: '' });
     renderConfVehicles();
     updateCod9Previews();
+    scheduleDraftSync();
   });
 
   $('confPullVehiclesBtn').addEventListener('click', () => {
@@ -2061,6 +2205,7 @@ REGLAS:
     confVehicles = valid.map(v => ({ model: v.model, plate: v.plate }));
     renderConfVehicles();
     updateCod9Previews();
+    scheduleDraftSync();
     showToast('📥 Vehículos traídos del informe');
   });
 
@@ -2068,6 +2213,7 @@ REGLAS:
     const title = $('reportTitle').value.trim();
     if (title) $('vehBycReason').value = title;
     updateCod9Previews();
+    scheduleDraftSync();
     showToast('📥 Motivo traído del informe actual');
   });
 
@@ -2077,6 +2223,7 @@ REGLAS:
     $('vehBycTime').value = getTimeOnly();
     $('vehBycReason').value = '';
     updateCod9Previews();
+    scheduleDraftSync();
   });
 
   $('copyBycCitizenBtn').addEventListener('click', async () => {
