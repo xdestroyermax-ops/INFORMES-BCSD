@@ -1969,11 +1969,7 @@ REGLAS:
       const p = v.plate.trim() || '(matrícula)';
       return `${m} con matrícula ${p} confiscado en relación al informe #${num}`;
     });
-    return `Vehículo confiscado
-
-${lines.join('
-
-')}`;
+    return `Vehículo confiscado\n\n${lines.join('\n\n')}`;
   }
 
   function buildVehBycText() {
