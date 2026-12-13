@@ -670,6 +670,7 @@
                   <option value="DISTURBIO / PELEA (415)">415 — Disturbio / Pelea</option>
                   <option value="PERSONA ARMADA (414)">414 — Persona armada</option>
                   <option value="TIROTEO CON AGENTE IMPLICADO (444)">444 — Tiroteo con agente</option>
+                  <option value="HUIDA A PIE (487-POL)">487-pol — Huida a pie</option>
                   <option value="ROBO A FURGÓN BLINDADO">Furgón Blindado</option>
                 </select>
               </div>
@@ -940,8 +941,7 @@
           </div>
           <div class="miranda-speech">
             <p>«Tiene derecho a permanecer en silencio y a no declarar contra sí mismo, todo lo que diga podrá ser usado en su contra.</p>
-            <p>Tiene derecho a un abogado, siempre y cuando no haya sido detenido en flagrante delito y haya alguno disponible; si no puede permitirse uno, se le asignará uno de oficio.</p>
-            <p>Tiene derecho a una llamada telefónica de no más de un minuto, comida, bebida y asistencia sanitaria.</p>
+            <p>Tiene derecho a un abogado, siempre y cuando no haya sido detenido en flagrante delito y haya alguno disponible, si no puede permitirse uno se le asignará uno de oficio.</p>
             <p>¿Ha entendido sus derechos?»</p>
           </div>
           <div class="timer-box">
@@ -961,6 +961,18 @@
 
     <!-- TAB 3: CÓDIGOS RADIALES -->
     <section id="tab-codes" class="tab-pane">
+      <div class="card" style="border-left: 4px solid var(--danger);">
+        <div class="card-header" style="margin-bottom: 8px;">
+          <div class="card-title" style="color: #ff8589;">🚨 Normativa de Robos (Número de Agentes)</div>
+        </div>
+        <ul style="padding-left: 18px; font-size: 13px; color: var(--text-main); display: grid; gap: 4px;">
+          <li>Se debe intentar igualar el número de agentes al del bando rival.</li>
+          <li>Como máximo puede haber <strong>2 agentes más</strong> que el total de delincuentes involucrados.</li>
+          <li>Aunque algunos sospechosos se retiren, se cuenta el <strong>número máximo</strong> que participó.</li>
+          <li style="color: var(--gold);"><em>Ejemplo: si hubo 5 delincuentes, el máximo de agentes es 7.</em></li>
+        </ul>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <div class="card-title">📻 Chuleta Completa de Códigos Radiales</div>
@@ -1575,8 +1587,9 @@
     { cat: '100', code: '415', desc: 'Disturbio / Pelea' },
     { cat: '100', code: '414', desc: 'Persona armada' },
     { cat: '100', code: '444', desc: 'Tiroteo con agente implicado' },
-    { cat: '100', code: '487', desc: 'Robo mayor' },
-    { cat: '100', code: '487-V', desc: 'Robo de vehículo / Boosting' },
+    { cat: '100', code: '487', desc: 'Robo mayor (a partir de joyería)' },
+    { cat: '100', code: '487-V', desc: 'Robo de vehículo de importación' },
+    { cat: '100', code: '487-pol', desc: 'Huida a pie' },
     { cat: '100', code: '488', desc: 'Robo menor' }
   ];
 
@@ -2053,7 +2066,7 @@ REGLAS:
   });
   $('resetTimerBtn').addEventListener('click', () => { clearInterval(timerInterval); timerInterval = null; timerSeconds = 60; $('startTimerBtn').textContent = '▶ Iniciar'; renderTimer(); });
   $('copyMirandaBtn').addEventListener('click', async () => {
-    await navigator.clipboard.writeText(`Tiene derecho a permanecer en silencio y a no declarar contra sí mismo, todo lo que diga podrá ser usado en su contra.\nTiene derecho a un abogado, siempre y cuando no haya sido detenido en flagrante delito y haya alguno disponible, si no puede permitirse uno se le asignará uno de oficio.\nTiene derecho a una llamada telefónica de no más de un minuto, comida, bebida y asistencia sanitaria.\n¿Ha entendido sus derechos?`);
+    await navigator.clipboard.writeText(`Tiene derecho a permanecer en silencio y a no declarar contra sí mismo, todo lo que diga podrá ser usado en su contra.\nTiene derecho a un abogado, siempre y cuando no haya sido detenido en flagrante delito y haya alguno disponible, si no puede permitirse uno se le asignará uno de oficio.\n¿Ha entendido sus derechos?`);
     showToast('⚖️ Derechos copiados');
   });
 
