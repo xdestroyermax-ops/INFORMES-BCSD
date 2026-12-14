@@ -726,19 +726,8 @@
             <div class="card-header">
               <div class="card-title">4. Armas, Evidencias y Datos del Aviso</div>
             </div>
+            <div id="subjectEvidenceList" style="margin-bottom: 12px;"></div>
             <div class="form-grid">
-              <div class="field full">
-                <label>Tipo de armas que portan</label>
-                <input type="text" id="weaponsInput" placeholder="Ej: x1 bate, x1 SNS / Ninguna" />
-                <span class="chips-sublabel">Toque rápido (pulsa varias veces para sumar x2, x3...):</span>
-                <div class="chips-wrap" id="weaponChipsContainer"></div>
-              </div>
-              <div class="field full">
-                <label>Objetos retirados (incautados)</label>
-                <input type="text" id="seizedItemsInput" placeholder="Ej: x1 cargador, x5 cogollo, x1 chaleco" />
-                <span class="chips-sublabel">Objetos frecuentes:</span>
-                <div class="chips-wrap" id="itemChipsContainer"></div>
-              </div>
               <div class="field">
                 <label>Número de rehenes</label>
                 <input type="number" id="hostagesInput" value="0" min="0" />
@@ -1156,7 +1145,7 @@
   let isApplyingRemoteDraft = false;
 
   let vehicles = [{ model: '', plate: '' }];
-  let suspects = [{ name: '', cid: '', desc: '' }];
+  let suspects = [{ name: '', cid: '', desc: '', weapons: '', seized: '' }];
   let activeTags = new Set();
   let codeCatFilter = 'all';
 
@@ -1331,9 +1320,7 @@
       reportTitle: $('reportTitle').value,
       otherCodeSelect: $('otherCodeSelect').value,
       suspectCountOverride: $('suspectCountOverride').value,
-      weaponsInput: $('weaponsInput').value,
       hostagesInput: $('hostagesInput').value,
-      seizedItemsInput: $('seizedItemsInput').value,
       locationInput: $('locationInput').value,
       witnessesInput: $('witnessesInput').value,
       rawNotes: $('rawNotes').value,
@@ -1343,7 +1330,7 @@
       negotiatorInput: $('negotiatorInput').value,
       specialistsInput: $('specialistsInput').value,
       vehicles: vehicles.map(v => ({ model: v.model || '', plate: v.plate || '' })),
-      suspects: suspects.map(s => ({ name: s.name || '', cid: s.cid || '', desc: s.desc || '' })),
+      suspects: suspects.map(s => ({ name: s.name || '', cid: s.cid || '', desc: s.desc || '', weapons: s.weapons || '', seized: s.seized || '' })),
       activeTags: Array.from(activeTags),
       bycReportNum: $('bycReportNum').value,
       bycDate: $('bycDate').value,
@@ -1367,7 +1354,7 @@
     try {
       const simpleFields = [
         'reportDate', 'reportTitle', 'otherCodeSelect', 'suspectCountOverride',
-        'weaponsInput', 'hostagesInput', 'seizedItemsInput', 'locationInput',
+        'hostagesInput', 'locationInput',
         'witnessesInput', 'rawNotes', 'procedureText', 'pendingText',
         'mandoInput', 'negotiatorInput', 'specialistsInput',
         'bycReportNum', 'bycDate', 'bycReason', 'bycFines',
@@ -1384,7 +1371,13 @@
         vehicles = d.vehicles.map(v => ({ model: v.model || '', plate: v.plate || '' }));
       }
       if (Array.isArray(d.suspects) && d.suspects.length > 0) {
-        suspects = d.suspects.map(s => ({ name: s.name || '', cid: s.cid || '', desc: s.desc || '' }));
+        suspects = d.suspects.map((s, idx) => ({
+          name: s.name || '',
+          cid: s.cid || '',
+          desc: s.desc || '',
+          weapons: s.weapons || (idx === 0 && typeof d.weaponsInput === 'string' ? d.weaponsInput : ''),
+          seized: s.seized || (idx === 0 && typeof d.seizedItemsInput === 'string' ? d.seizedItemsInput : '')
+        }));
       }
       if (Array.isArray(d.confVehicles) && d.confVehicles.length > 0) {
         confVehicles = d.confVehicles.map(v => ({ model: v.model || '', plate: v.plate || '' }));
@@ -1487,9 +1480,7 @@
       reportTitle: $('reportTitle').value,
       otherCodeSelect: $('otherCodeSelect').value,
       suspectCountOverride: $('suspectCountOverride').value,
-      weaponsInput: $('weaponsInput').value,
       hostagesInput: $('hostagesInput').value,
-      seizedItemsInput: $('seizedItemsInput').value,
       locationInput: $('locationInput').value,
       witnessesInput: $('witnessesInput').value,
       rawNotes: $('rawNotes').value,
@@ -1500,7 +1491,7 @@
       officerInput: $('officerInput').value,
       specialistsInput: $('specialistsInput').value,
       vehicles: vehicles.map(v => ({ model: v.model || '', plate: v.plate || '' })),
-      suspects: suspects.map(s => ({ name: s.name || '', cid: s.cid || '', desc: s.desc || '' })),
+      suspects: suspects.map(s => ({ name: s.name || '', cid: s.cid || '', desc: s.desc || '', weapons: s.weapons || '', seized: s.seized || '' })),
       activeTags: Array.from(activeTags)
     };
   }
@@ -1845,6 +1836,7 @@
         const i = Number(e.target.dataset.sidx);
         const f = e.target.dataset.sfield;
         suspects[i][f] = f === 'cid' ? e.target.value.toUpperCase() : e.target.value;
+        if (f === 'name' || f === 'cid') updateSubjectEvidenceHeaders();
         updatePreview();
         scheduleDraftSync();
       });
@@ -1858,6 +1850,8 @@
         scheduleDraftSync();
       });
     });
+
+    renderSubjectEvidence();
   }
 
   // ===== BUILD REPORT =====
@@ -1875,7 +1869,7 @@
       });
     const vehLine = vehParts.length ? vehParts.join(' / ') : 'Sin vehículos registrados';
 
-    const validSuspects = suspects.filter(s => s.name.trim() || s.cid.trim() || s.desc.trim());
+    const validSuspects = suspects.filter(s => s.name.trim() || s.cid.trim() || s.desc.trim() || (s.weapons && s.weapons.trim()) || (s.seized && s.seized.trim()));
     const countText = $('suspectCountOverride').value.trim() || (validSuspects.length > 0 ? String(validSuspects.length) : 'Sin determinar');
 
     const suspectsBlock = validSuspects.length > 0
@@ -1887,18 +1881,30 @@
         }).join('\n\n')
       : 'Sujeto 1 — SIN IDENTIFICAR: Sin descripción registrada.';
 
-    const seizedSubjects = validSuspects.length > 0
-      ? validSuspects.map(s => {
-          const n = s.name.trim() ? s.name.trim().toUpperCase() : 'IMPLICADO';
-          const c = s.cid.trim() ? `[${s.cid.trim().toUpperCase()}]` : '[CID NO REGISTRADO]';
-          return `${n} ${c}`;
-        }).join(' / ')
-      : 'IMPLICADO [CID NO REGISTRADO]';
+    let weapons = 'Ninguna registrada.';
+    const withWeapons = suspects.map((s, idx) => ({ s, idx })).filter(x => x.s.weapons && x.s.weapons.trim());
+    if (withWeapons.length > 0) {
+      if (suspects.length === 1) {
+        weapons = withWeapons[0].s.weapons.trim();
+      } else {
+        weapons = withWeapons.map(x => {
+          const label = x.s.name.trim() ? x.s.name.trim().toUpperCase() : `SUJETO ${x.idx + 1}`;
+          return `${label}: ${x.s.weapons.trim()}`;
+        }).join(' / ');
+      }
+    }
 
-    const weapons = $('weaponsInput').value.trim() || 'Ninguna registrada.';
+    const seizedLines = validSuspects.length > 0
+      ? validSuspects.map((s, idx) => {
+          const n = s.name.trim() ? s.name.trim().toUpperCase() : `SUJETO ${idx + 1} (SIN IDENTIFICAR)`;
+          const c = s.cid.trim() ? `[${s.cid.trim().toUpperCase()}]` : '[CID NO REGISTRADO]';
+          const items = (s.seized && s.seized.trim()) ? s.seized.trim() : 'Ninguno';
+          return `| Agente: ${officer} | Sujeto: ${n} ${c} | Objetos retirados: ${items} |`;
+        }).join('\n')
+      : `| Agente: ${officer} | Sujeto: IMPLICADO [CID NO REGISTRADO] | Objetos retirados: Ninguno |`;
+
     const hostages = $('hostagesInput').value !== '' ? $('hostagesInput').value : '0';
     const procedure = $('procedureText').value.trim() || '[Pendiente de redactar el procedimiento de los hechos]';
-    const seizedItems = $('seizedItemsInput').value.trim() || 'Ninguno';
     const location = $('locationInput').value.trim() || 'Sin especificar.';
     const witnesses = $('witnessesInput').value.trim() || 'Ninguna registrada.';
     const pending = $('pendingText').value.trim() || 'Ninguno.';
@@ -1930,7 +1936,7 @@ ${procedure}
 
 Objetos incautados:
 
-| Agente: ${officer} | Sujeto: ${seizedSubjects} | Objetos retirados: ${seizedItems} |
+${seizedLines}
 
 Zona de recogida de evidencias: ${location}
 
@@ -1961,7 +1967,8 @@ En caso de que se requieran unidades especialistas
       .filter(v => v.model.trim() || v.plate.trim())
       .map(v => v.plate.trim() ? `${v.model.trim()} con matrícula ${v.plate.trim()}` : v.model.trim());
     const vehText = vehParts.length ? `el vehículo implicado (${vehParts.join(', ')})` : 'los implicados';
-    const weapons = $('weaponsInput').value.trim();
+    const weaponsList = suspects.map((s, idx) => s.weapons && s.weapons.trim() ? (suspects.length > 1 ? `${s.name.trim() || 'Sujeto ' + (idx + 1)}: ${s.weapons.trim()}` : s.weapons.trim()) : '').filter(Boolean);
+    const weapons = weaponsList.join('; ');
     const raw = $('rawNotes').value.trim();
 
     let paragraphs = [
@@ -2000,27 +2007,31 @@ En caso de que se requieran unidades especialistas
       .map(v => `${v.model.trim()} [${v.plate.trim() || 'SIN MATRÍCULA'}]`).join(', ') || 'Ninguno';
 
     const suspSummary = suspects
-      .filter(s => s.name.trim() || s.cid.trim() || s.desc.trim())
-      .map((s, i) => `Sujeto ${i+1}: ${s.name || 'Sin identificar'} [${s.cid || 'Sin CID'}] - ${s.desc || 'Sin descripción'}`).join(' | ') || 'Sin detallar';
+      .filter(s => s.name.trim() || s.cid.trim() || s.desc.trim() || (s.weapons && s.weapons.trim()) || (s.seized && s.seized.trim()))
+      .map((s, i) => `Sujeto ${i+1}: ${s.name || 'Sin identificar'} [${s.cid || 'Sin CID'}] | Desc: ${s.desc || 'N/A'} | Armas: ${s.weapons || 'Ninguna'} | Objetos incautados: ${s.seized || 'Ninguno'}`)
+      .join('\n') || 'Sin detallar';
 
-    const prompt = `Eres un sargento instructor y asesor legal del Departamento del Sheriff en un servidor de roleplay serio de FiveM (OrigenRP).
-Redacta el apartado "Procedimiento que se sigue" y sugiere "Pendientes" de un informe policial oficial a partir de las notas en bruto del agente, blindándolo legalmente.
+    const prompt = `Eres un agente del Departamento del Sheriff (BCSD) redactando un atestado policial oficial en la ciudad de Los Santos para su archivo y posible uso futuro ante un juez o tribunal.
 
-DATOS:
+DATOS DE LA INTERVENCIÓN:
 - Delito/Situación: ${$('reportTitle').value.trim() || 'Intervención policial'}
 - Ubicación: ${$('locationInput').value.trim() || 'No especificada'}
 - Vehículos: ${vehSummary}
-- Sujetos: ${suspSummary}
-- Armas: ${$('weaponsInput').value.trim() || 'Ninguna'}
-- Objetos incautados: ${$('seizedItemsInput').value.trim() || 'Ninguno'}
-- Etiquetas tácticas: ${Array.from(activeTags).join(', ') || 'Ninguna'}
-- Notas en bruto: """${raw}"""
+- Sujetos (con sus armas y objetos incautados por persona):
+${suspSummary}
+- Rehenes: ${$('hostagesInput').value || '0'}
+- Circunstancias tácticas marcadas: ${Array.from(activeTags).join(', ') || 'Ninguna'}
+- Notas en bruto del agente: """${raw}"""
 
-REGLAS:
-1. Español de España, tono formal policial, objetivo y en tercera persona.
-2. 2 a 4 párrafos en orden cronológico integrando vehículos, sujetos, armas y zonas.
-3. Justifica causa probable, advertencias verbales, proporcionalidad del uso de la fuerza y cadena de custodia/derechos si hubo detención.
-4. Devuelve SOLO un JSON válido con dos claves: "procedimiento" y "pendientes".`;
+REGLAS OBLIGATORIAS DE REDACCIÓN:
+1. ESTILO ATESTADO REAL PARA USO JUDICIAL: Redacta en español de España, en tercera persona, con tono formal, objetivo, claro y con rigor policial y jurídico, como un atestado real destinado a presentarse ante un juez.
+2. EXTENSO Y BIEN HILADO (SIN IRSE POR LAS RAMAS): Desarrolla una narración completa y detallada (entre 3 y 5 párrafos bien estructurados en orden cronológico) que enlace todos los acontecimientos de forma fluida: aviso o inicio de la intervención, llegada e identificación de vehículos y sospechosos, desarrollo detallado de los hechos, actuación policial y medidas adoptadas, incautación de armas y objetos, lectura de derechos si hubo detención y cierre de las diligencias.
+3. PROHIBIDO INVENTAR COSAS RARAS: Cíñete estrictamente a los hechos, datos y notas proporcionados. Puedes dar cuerpo narrativo y cohesión al relato, pero NO inventes nombres, matrículas, horas exactas, testigos, heridas, pruebas médicas, cámaras de seguridad ni sucesos que el agente no haya mencionado.
+4. CERO CÓDIGOS RADIALES: En los informes nunca se escribe con códigos. Prohibido incluir códigos como "10-15", "10-25", "Cód. 10", "Cód. PIT", "Cód. 4-ADAM", "Cód. 8", "Cód. 9", "Clave ROBERT", "SHOT FIRED", "487", "254-V", "320", etc. Traduce siempre cualquier código o etiqueta táctica a lenguaje formal normal (por ejemplo: "maniobra controlada de interceptación vehicular", "detención y traslado a dependencias policiales", "delito flagrante", "pérdida de contacto visual", "disparos con arma de fuego", "asistencia sanitaria", "inmovilización de los neumáticos", "orden de búsqueda y captura").
+5. AMBIENTACIÓN EXACTA: La ciudad es "Los Santos" y el cuerpo actuante es el "Departamento del Sheriff (BCSD)". Prohibido mencionar nombres de servidores, videojuegos o roleplay (nunca mencionar "Origen", "OrigenRP", "FiveM", "GTA" ni "rol").
+6. ASIGNACIÓN POR SUJETO: Si hay varios implicados, atribuye a cada uno exactamente las armas y objetos incautados que figuran en su ficha, sin mezclarlos.
+7. PENDIENTES: Indica de forma formal solo los trámites o actuaciones que realmente hayan quedado pendientes según las notas (sujetos huidos, órdenes de búsqueda y captura, interrogatorios o diligencias pendientes). Si todo quedó cerrado, escribe "Ninguno.".
+8. Devuelve SOLO un JSON válido con dos claves de texto plano: "procedimiento" y "pendientes".`;
 
     const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
     let lastError = null;
@@ -2032,7 +2043,7 @@ REGLAS:
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.35 }
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.25 }
           })
         });
         if (res.ok) { data = await res.json(); break; }
@@ -2180,7 +2191,7 @@ REGLAS:
   });
 
   $('addVehicleBtn').addEventListener('click', () => { vehicles.push({ model: '', plate: '' }); renderVehicles(); scheduleDraftSync(); });
-  $('addSuspectBtn').addEventListener('click', () => { suspects.push({ name: '', cid: '', desc: '' }); renderSuspects(); scheduleDraftSync(); });
+  $('addSuspectBtn').addEventListener('click', () => { suspects.push({ name: '', cid: '', desc: '', weapons: '', seized: '' }); renderSuspects(); updatePreview(); scheduleDraftSync(); });
   $('nowBtn').addEventListener('click', () => { $('reportDate').value = getFormattedNow(); updatePreview(); scheduleDraftSync(); });
 
   $('copyReportBtn').addEventListener('click', async () => {
@@ -2197,11 +2208,9 @@ REGLAS:
     document.querySelectorAll('#tacticalChips .chip').forEach(c => c.classList.remove('active'));
     activeTags.clear();
     vehicles = [{ model: '', plate: '' }];
-    suspects = [{ name: '', cid: '', desc: '' }];
+    suspects = [{ name: '', cid: '', desc: '', weapons: '', seized: '' }];
     $('suspectCountOverride').value = '';
-    $('weaponsInput').value = '';
     $('hostagesInput').value = '0';
-    $('seizedItemsInput').value = '';
     $('locationInput').value = '';
     $('witnessesInput').value = 'Ninguna registrada.';
     $('rawNotes').value = '';
@@ -2217,7 +2226,7 @@ REGLAS:
     scheduleDraftSync();
   });
 
-  ['reportDate','reportTitle','suspectCountOverride','weaponsInput','hostagesInput','seizedItemsInput','locationInput','witnessesInput','rawNotes','procedureText','pendingText','mandoInput','negotiatorInput','officerInput','specialistsInput'].forEach(id => {
+  ['reportDate','reportTitle','suspectCountOverride','hostagesInput','locationInput','witnessesInput','rawNotes','procedureText','pendingText','mandoInput','negotiatorInput','officerInput','specialistsInput'].forEach(id => {
     $(id).addEventListener('input', () => { updatePreview(); scheduleDraftSync(); });
   });
 
@@ -2531,77 +2540,106 @@ REGLAS:
     } catch { return []; }
   }
 
-  function appendOrIncrementItem(inputEl, itemName) {
+  function appendOrIncrementString(currentStr, itemName) {
     const cleanName = itemName.trim();
-    if (!cleanName) return;
+    if (!cleanName) return currentStr || '';
     const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const current = inputEl.value.trim();
+    const current = (currentStr || '').trim();
 
     if (!current || current.toLowerCase() === 'ninguna' || current.toLowerCase() === 'ninguno') {
-      inputEl.value = `x1 ${cleanName}`;
-    } else {
-      const regex = new RegExp(`(^|,\\s*)x(\\d+)\\s+${escaped}(?=,|$)`, 'i');
-      if (regex.test(current)) {
-        inputEl.value = current.replace(regex, (m, prefix, count) => `${prefix}x${Number(count) + 1} ${cleanName}`);
-      } else {
-        inputEl.value = `${current}, x1 ${cleanName}`;
-      }
+      return `x1 ${cleanName}`;
     }
-    updatePreview();
-    scheduleDraftSync();
+    const regex = new RegExp(`(^|,\\s*)x(\\d+)\\s+${escaped}(?=,|$)`, 'i');
+    if (regex.test(current)) {
+      return current.replace(regex, (m, prefix, count) => `${prefix}x${Number(count) + 1} ${cleanName}`);
+    }
+    return `${current}, x1 ${cleanName}`;
   }
 
-  function renderQuickChips() {
-    const wContainer = $('weaponChipsContainer');
-    const iContainer = $('itemChipsContainer');
-    if (!wContainer || !iContainer) return;
+  function getSubjectLabel(s, idx) {
+    const name = s.name && s.name.trim() ? s.name.trim().toUpperCase() : 'SIN IDENTIFICAR';
+    const cid = s.cid && s.cid.trim() ? ` [${s.cid.trim().toUpperCase()}]` : '';
+    return `Sujeto ${idx + 1} — ${name}${cid}`;
+  }
+
+  function updateSubjectEvidenceHeaders() {
+    suspects.forEach((s, idx) => {
+      const el = document.querySelector(`[data-evheader="${idx}"]`);
+      if (el) el.textContent = `👤 ${getSubjectLabel(s, idx)}`;
+    });
+  }
+
+  function renderSubjectEvidence() {
+    const container = $('subjectEvidenceList');
+    if (!container) return;
 
     const customWeapons = getCustomList('mdt_custom_weapons');
     const customItems = getCustomList('mdt_custom_items');
 
-    wContainer.innerHTML = [
-      ...DEFAULT_MELEE_WEAPONS.map(w => `<span class="chip chip-weapon" data-qweapon="${escapeHtml(w)}">🏏 ${escapeHtml(w)}</span>`),
-      ...DEFAULT_FIREARMS.map(w => `<span class="chip chip-firearm" data-qweapon="${escapeHtml(w)}">🔫 ${escapeHtml(w)}</span>`),
-      ...customWeapons.map(w => `<span class="chip chip-weapon" data-qweapon="${escapeHtml(w)}" title="Añadido por ti">★ ${escapeHtml(w)}</span>`),
-      `<span class="chip chip-add" id="addCustomWeaponChip">+ Añadir arma</span>`
-    ].join('');
+    container.innerHTML = suspects.map((s, idx) => `
+      <div class="dyn-item" style="padding: 12px; margin-bottom: 10px;">
+        <div data-evheader="${idx}" style="font-size:12.5px; font-weight:700; color:var(--gold); font-family:var(--font-mono); margin-bottom:2px;">
+          👤 ${escapeHtml(getSubjectLabel(s, idx))}
+        </div>
+        <div class="field">
+          <label>Armas que porta</label>
+          <input type="text" value="${escapeHtml(s.weapons || '')}" placeholder="Ej: x1 bate, x1 SNS / Ninguna" data-evidx="${idx}" data-evfield="weapons" />
+          <div class="chips-wrap" style="margin-top:4px;">
+            ${DEFAULT_MELEE_WEAPONS.map(w => `<span class="chip chip-weapon" data-qidx="${idx}" data-qfield="weapons" data-qval="${escapeHtml(w)}">🏏 ${escapeHtml(w)}</span>`).join('')}
+            ${DEFAULT_FIREARMS.map(w => `<span class="chip chip-firearm" data-qidx="${idx}" data-qfield="weapons" data-qval="${escapeHtml(w)}">🔫 ${escapeHtml(w)}</span>`).join('')}
+            ${customWeapons.map(w => `<span class="chip chip-weapon" data-qidx="${idx}" data-qfield="weapons" data-qval="${escapeHtml(w)}" title="Añadido por ti">★ ${escapeHtml(w)}</span>`).join('')}
+            <span class="chip chip-add" data-addcustom="weapons">+ Añadir arma</span>
+          </div>
+        </div>
+        <div class="field" style="margin-top:4px;">
+          <label>Objetos retirados (incautados)</label>
+          <input type="text" value="${escapeHtml(s.seized || '')}" placeholder="Ej: x1 cargador, x5 cogollo, x1 chaleco" data-evidx="${idx}" data-evfield="seized" />
+          <div class="chips-wrap" style="margin-top:4px;">
+            ${DEFAULT_SEIZED_ITEMS.map(it => `<span class="chip chip-weapon" data-qidx="${idx}" data-qfield="seized" data-qval="${escapeHtml(it)}">📦 ${escapeHtml(it)}</span>`).join('')}
+            ${customItems.map(it => `<span class="chip chip-weapon" data-qidx="${idx}" data-qfield="seized" data-qval="${escapeHtml(it)}" title="Añadido por ti">★ ${escapeHtml(it)}</span>`).join('')}
+            <span class="chip chip-add" data-addcustom="seized">+ Añadir objeto</span>
+          </div>
+        </div>
+      </div>
+    `).join('');
 
-    iContainer.innerHTML = [
-      ...DEFAULT_SEIZED_ITEMS.map(it => `<span class="chip chip-weapon" data-qitem="${escapeHtml(it)}">📦 ${escapeHtml(it)}</span>`),
-      ...customItems.map(it => `<span class="chip chip-weapon" data-qitem="${escapeHtml(it)}" title="Añadido por ti">★ ${escapeHtml(it)}</span>`),
-      `<span class="chip chip-add" id="addCustomItemChip">+ Añadir objeto</span>`
-    ].join('');
-
-    wContainer.querySelectorAll('[data-qweapon]').forEach(ch => {
-      ch.addEventListener('click', () => appendOrIncrementItem($('weaponsInput'), ch.dataset.qweapon));
+    container.querySelectorAll('input[data-evidx]').forEach(inp => {
+      inp.addEventListener('input', e => {
+        const i = Number(e.target.dataset.evidx);
+        const f = e.target.dataset.evfield;
+        suspects[i][f] = e.target.value;
+        updatePreview();
+        scheduleDraftSync();
+      });
     });
 
-    iContainer.querySelectorAll('[data-qitem]').forEach(ch => {
-      ch.addEventListener('click', () => appendOrIncrementItem($('seizedItemsInput'), ch.dataset.qitem));
+    container.querySelectorAll('[data-qidx]').forEach(ch => {
+      ch.addEventListener('click', () => {
+        const i = Number(ch.dataset.qidx);
+        const f = ch.dataset.qfield;
+        const val = ch.dataset.qval;
+        suspects[i][f] = appendOrIncrementString(suspects[i][f], val);
+        const inp = container.querySelector(`input[data-evidx="${i}"][data-evfield="${f}"]`);
+        if (inp) inp.value = suspects[i][f];
+        updatePreview();
+        scheduleDraftSync();
+      });
     });
 
-    $('addCustomWeaponChip').addEventListener('click', () => {
-      const name = prompt('Nombre del arma a añadir (ej: Pistola 9mm, Puño americano):');
-      if (!name || !name.trim()) return;
-      const list = getCustomList('mdt_custom_weapons');
-      if (!list.includes(name.trim())) {
-        list.push(name.trim());
-        localStorage.setItem('mdt_custom_weapons', JSON.stringify(list));
-        renderQuickChips();
-        showToast('✅ Arma añadida a tus chips');
-      }
-    });
-
-    $('addCustomItemChip').addEventListener('click', () => {
-      const name = prompt('Nombre del objeto a añadir (ej: Ganzúa, Dinero negro):');
-      if (!name || !name.trim()) return;
-      const list = getCustomList('mdt_custom_items');
-      if (!list.includes(name.trim())) {
-        list.push(name.trim());
-        localStorage.setItem('mdt_custom_items', JSON.stringify(list));
-        renderQuickChips();
-        showToast('✅ Objeto añadido a tus chips');
-      }
+    container.querySelectorAll('[data-addcustom]').forEach(ch => {
+      ch.addEventListener('click', () => {
+        const isWeapon = ch.dataset.addcustom === 'weapons';
+        const storageKey = isWeapon ? 'mdt_custom_weapons' : 'mdt_custom_items';
+        const name = prompt(isWeapon ? 'Nombre del arma a añadir (ej: Pistola 9mm, Puño americano):' : 'Nombre del objeto a añadir (ej: Ganzúa, Dinero negro):');
+        if (!name || !name.trim()) return;
+        const list = getCustomList(storageKey);
+        if (!list.includes(name.trim())) {
+          list.push(name.trim());
+          localStorage.setItem(storageKey, JSON.stringify(list));
+          renderSubjectEvidence();
+          showToast(isWeapon ? '✅ Arma añadida a tus chips' : '✅ Objeto añadido a tus chips');
+        }
+      });
     });
   }
 
@@ -2615,7 +2653,6 @@ REGLAS:
   renderSuspects();
   renderConfVehicles();
   renderCodesRef();
-  renderQuickChips();
   updatePreview();
   updateCod9Previews();
 </script>
