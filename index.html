@@ -614,6 +614,12 @@
   <main>
     <!-- TAB 1: GENERADOR DE INFORMES -->
     <section id="tab-report" class="tab-pane active">
+      <div id="editingBanner" class="card hidden" style="border-left: 4px solid var(--blue); background: var(--blue-dim); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 16px;">
+        <div style="font-size:13px; color:#fff;">
+          ✏️ <strong>Editando informe guardado:</strong> <span id="editingBannerTitle" style="color:var(--gold); font-family:var(--font-mono);"></span>
+        </div>
+        <button type="button" class="btn btn-sm btn-danger" id="cancelEditReportBtn">✕ Cancelar edición</button>
+      </div>
       <div class="mdt-grid">
         <div>
           <div class="card">
@@ -756,6 +762,7 @@
             </div>
 
             <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
+              <button type="button" class="btn" id="voiceDictateBtn">🎙️ Dictar por voz</button>
               <button type="button" class="btn btn-ai" id="aiGenerateBtn">✨ Redactar y Blindar con IA</button>
               <button type="button" class="btn" id="autoDraftBtn">⚡ Montar borrador 80% (Sin IA)</button>
             </div>
@@ -969,7 +976,8 @@
           <li>Se debe intentar igualar el número de agentes al del bando rival.</li>
           <li>Como máximo puede haber <strong>2 agentes más</strong> que el total de delincuentes involucrados.</li>
           <li>Aunque algunos sospechosos se retiren, se cuenta el <strong>número máximo</strong> que participó.</li>
-          <li style="color: var(--gold);"><em>Ejemplo: si hubo 5 delincuentes, el máximo de agentes es 7.</em></li>
+          <li>La unidad de <strong>ASD</strong> estará disponible según el robo <em>(preguntar si no lo saben)</em>.</li>
+          <li>Si un agente queda abatido en un robo se manda un <strong>QRR-C</strong>.</li>
         </ul>
       </div>
 
@@ -1005,6 +1013,20 @@
 
     <!-- TAB 5: PANEL DE ADMINISTRACIÓN (SOLO ADMIN) -->
     <section id="tab-admin" class="tab-pane">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">🔗 Webhook de Discord del Departamento (Compartido)</div>
+        </div>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+          Si guardas aquí la URL del Webhook, todos los agentes conectados podrán enviar informes a Discord con un clic sin configurar nada en sus dispositivos.
+        </p>
+        <div class="input-row" style="flex-wrap:wrap;">
+          <input type="password" id="deptWebhookInput" placeholder="https://discord.com/api/webhooks/..." style="flex:1; min-width:240px;" />
+          <button type="button" class="btn btn-sm" id="toggleDeptWebhookVisBtn" title="Mostrar/ocultar">👁️</button>
+          <button type="button" class="btn btn-gold btn-sm" id="saveDeptWebhookBtn">💾 Guardar Webhook</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <div class="card-title">🛡️ Gestión de Agentes y Rangos (Solo Admin)</div>
@@ -1107,6 +1129,9 @@
   let unsubReports = null;
   let unsubUsers = null;
   let unsubDraft = null;
+  let unsubSettings = null;
+  let deptDiscordWebhook = '';
+  let editingReportId = null;
   const clientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let draftSaveTimer = null;
   let isApplyingRemoteDraft = false;
@@ -1203,6 +1228,9 @@
     if (unsubReports) unsubReports();
     if (unsubUsers) unsubUsers();
     if (unsubDraft) unsubDraft();
+    if (unsubSettings) unsubSettings();
+    deptDiscordWebhook = '';
+    setEditingReport(null);
     clearTimeout(draftSaveTimer);
     await signOut(auth);
     showToast('Sesión cerrada');
@@ -1252,6 +1280,7 @@
       updatePreview();
       subscribeReports();
       subscribeLiveDraft();
+      subscribeDepartmentSettings();
     });
   }
 
@@ -1394,27 +1423,123 @@
     });
   }
 
-  $('saveHistoryBtn').addEventListener('click', async () => {
-    if (!currentUser) return;
-    const btn = $('saveHistoryBtn');
+  // ===== FIRESTORE: SHARED DEPARTMENT SETTINGS (DISCORD WEBHOOK) =====
+  function subscribeDepartmentSettings() {
+    if (unsubSettings) unsubSettings();
+    unsubSettings = onSnapshot(doc(db, 'settings', 'department'), (snap) => {
+      deptDiscordWebhook = snap.exists() ? (snap.data().discordWebhook || '') : '';
+      if ($('deptWebhookInput')) $('deptWebhookInput').value = deptDiscordWebhook;
+      updateApiStatus();
+    }, (err) => {
+      console.error('Error leyendo settings:', err);
+    });
+  }
+
+  $('toggleDeptWebhookVisBtn').addEventListener('click', () => {
+    const inp = $('deptWebhookInput');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  });
+
+  $('saveDeptWebhookBtn').addEventListener('click', async () => {
+    if (currentProfile?.role !== 'admin') return showToast('❌ Solo administradores');
+    const url = $('deptWebhookInput').value.trim();
+    const btn = $('saveDeptWebhookBtn');
     btn.disabled = true;
     btn.textContent = '⏳ Guardando...';
     try {
-      await addDoc(collection(db, 'reports'), {
+      await setDoc(doc(db, 'settings', 'department'), {
+        discordWebhook: url,
+        updatedBy: currentProfile.nameIC,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      showToast(url ? '✅ Webhook compartido guardado' : '🗑️ Webhook compartido eliminado');
+    } catch (err) {
+      showToast('❌ Error: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '💾 Guardar Webhook';
+    }
+  });
+
+  // ===== EDIT / REOPEN REPORT HELPERS =====
+  function collectReportFormData() {
+    return {
+      reportDate: $('reportDate').value,
+      reportTitle: $('reportTitle').value,
+      otherCodeSelect: $('otherCodeSelect').value,
+      suspectCountOverride: $('suspectCountOverride').value,
+      weaponsInput: $('weaponsInput').value,
+      hostagesInput: $('hostagesInput').value,
+      seizedItemsInput: $('seizedItemsInput').value,
+      locationInput: $('locationInput').value,
+      witnessesInput: $('witnessesInput').value,
+      rawNotes: $('rawNotes').value,
+      procedureText: $('procedureText').value,
+      pendingText: $('pendingText').value,
+      mandoInput: $('mandoInput').value,
+      negotiatorInput: $('negotiatorInput').value,
+      officerInput: $('officerInput').value,
+      specialistsInput: $('specialistsInput').value,
+      vehicles: vehicles.map(v => ({ model: v.model || '', plate: v.plate || '' })),
+      suspects: suspects.map(s => ({ name: s.name || '', cid: s.cid || '', desc: s.desc || '' })),
+      activeTags: Array.from(activeTags)
+    };
+  }
+
+  function setEditingReport(reportObj) {
+    if (!reportObj) {
+      editingReportId = null;
+      $('editingBanner').classList.add('hidden');
+      $('saveHistoryBtn').textContent = '☁️ Guardar en Nube';
+      return;
+    }
+    editingReportId = reportObj.id;
+    $('editingBannerTitle').textContent = `${reportObj.title || 'INFORME'} (${reportObj.dateStr || ''})`;
+    $('editingBanner').classList.remove('hidden');
+    $('saveHistoryBtn').textContent = '💾 Actualizar informe';
+  }
+
+  $('cancelEditReportBtn').addEventListener('click', () => {
+    setEditingReport(null);
+    showToast('Edición cancelada (modo informe nuevo)');
+  });
+
+  $('saveHistoryBtn').addEventListener('click', async () => {
+    if (!currentUser) return;
+    const btn = $('saveHistoryBtn');
+    const wasEditing = Boolean(editingReportId);
+    btn.disabled = true;
+    btn.textContent = wasEditing ? '⏳ Actualizando...' : '⏳ Guardando...';
+    try {
+      const payload = {
         dateStr: $('reportDate').value.trim() || getFormattedNow(),
         title: ($('reportTitle').value.trim() || 'INFORME SIN TÍTULO').toUpperCase(),
         text: buildReportText(),
-        authorUid: currentUser.uid,
-        authorName: currentProfile.nameIC,
-        authorBadge: currentProfile.badge,
-        createdAt: serverTimestamp()
-      });
-      showToast('☁️ Informe guardado en Firebase');
+        formData: collectReportFormData()
+      };
+      if (editingReportId) {
+        await updateDoc(doc(db, 'reports', editingReportId), {
+          ...payload,
+          updatedBy: currentProfile.nameIC,
+          updatedAt: serverTimestamp()
+        });
+        showToast('✅ Informe actualizado en Firebase');
+        setEditingReport(null);
+      } else {
+        await addDoc(collection(db, 'reports'), {
+          ...payload,
+          authorUid: currentUser.uid,
+          authorName: currentProfile.nameIC,
+          authorBadge: currentProfile.badge,
+          createdAt: serverTimestamp()
+        });
+        showToast('☁️ Informe guardado en Firebase');
+      }
     } catch (err) {
       showToast('❌ Error al guardar: ' + err.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = '☁️ Guardar en Nube';
+      btn.textContent = editingReportId ? '💾 Actualizar informe' : '☁️ Guardar en Nube';
     }
   });
 
@@ -1447,6 +1572,7 @@
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" class="btn btn-sm" data-htoggle="${item.id}">👁️ Ver</button>
+            ${(isAdmin || item.authorUid === currentUser?.uid) ? `<button type="button" class="btn btn-sm" data-hedit="${item.id}">✏️ Editar</button>` : ''}
             <button type="button" class="btn btn-gold btn-sm" data-hcopy="${item.id}">📋 Copiar</button>
             ${isAdmin ? `<button type="button" class="btn btn-sm btn-danger" data-hdel="${item.id}">🗑️ Borrar</button>` : ''}
           </div>
@@ -1459,6 +1585,31 @@
       btn.addEventListener('click', () => {
         const box = $(`hprev-${btn.dataset.htoggle}`);
         box.classList.toggle('hidden');
+      });
+    });
+
+    list.querySelectorAll('[data-hedit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const found = allReports.find(x => x.id === btn.dataset.hedit);
+        if (!found) return;
+        if (found.formData) {
+          applyDraftData(found.formData);
+          if (typeof found.formData.officerInput === 'string') $('officerInput').value = found.formData.officerInput;
+          updatePreview();
+        } else {
+          $('reportDate').value = found.dateStr || getFormattedNow();
+          $('reportTitle').value = found.title || '';
+          $('procedureText').value = found.text || '';
+          updatePreview();
+          showToast('ℹ️ Informe antiguo: cargado en Procedimiento');
+        }
+        setEditingReport(found);
+        document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+        document.querySelector('.nav-tab[data-tab="report"]').classList.add('active');
+        $('tab-report').classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (found.formData) showToast('✏️ Informe cargado para editar');
       });
     });
 
@@ -1900,8 +2051,9 @@ REGLAS:
     $('apiStatusBadge').textContent = hasKey ? 'IA: Lista' : 'IA: Off';
     $('apiStatusBadge').className = hasKey ? 'status-pill pill-ok' : 'status-pill pill-warn';
 
-    const hasHook = Boolean(localStorage.getItem('mdt_discord_webhook'));
-    $('discordStatusBadge').textContent = hasHook ? 'Discord: On' : 'Discord: Off';
+    const localHook = localStorage.getItem('mdt_discord_webhook');
+    const hasHook = Boolean(localHook || deptDiscordWebhook);
+    $('discordStatusBadge').textContent = localHook ? 'Discord: Local' : (deptDiscordWebhook ? 'Discord: Depto' : 'Discord: Off');
     $('discordStatusBadge').className = hasHook ? 'status-pill pill-ok' : 'status-pill pill-warn';
   }
 
@@ -1947,7 +2099,7 @@ REGLAS:
   }
 
   $('sendDiscordBtn').addEventListener('click', async () => {
-    const webhookUrl = localStorage.getItem('mdt_discord_webhook') || '';
+    const webhookUrl = localStorage.getItem('mdt_discord_webhook') || deptDiscordWebhook || '';
     if (!webhookUrl) { openApiModal(); return showToast('Pega primero tu Discord Webhook URL'); }
     const btn = $('sendDiscordBtn');
     const orig = btn.textContent;
@@ -2039,6 +2191,7 @@ REGLAS:
     $('mandoInput').value = '';
     $('negotiatorInput').value = '';
     $('specialistsInput').value = '';
+    setEditingReport(null);
     renderVehicles();
     renderSuspects();
     updatePreview();
@@ -2260,6 +2413,65 @@ REGLAS:
   $('copyVehBycBtn').addEventListener('click', async () => {
     await navigator.clipboard.writeText(buildVehBycText());
     showToast('📋 Nota de BYC de Vehículo copiada');
+  });
+
+  // ===== DICTADO POR VOZ (WEB SPEECH API) =====
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let isRecordingVoice = false;
+
+  $('voiceDictateBtn').addEventListener('click', () => {
+    if (!SpeechRecognition) {
+      return showToast('❌ Tu navegador no soporta dictado por voz (usa Chrome/Edge)');
+    }
+    if (isRecordingVoice && recognition) {
+      recognition.stop();
+      return;
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.lang = 'es-ES';
+    recognition.continuous = true;
+    recognition.interimResults = false;
+
+    recognition.onstart = () => {
+      isRecordingVoice = true;
+      $('voiceDictateBtn').textContent = '⏹️ Detener dictado';
+      $('voiceDictateBtn').classList.add('btn-danger');
+      showToast('🎙️ Escuchando... habla ahora');
+    };
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          transcript += event.results[i][0].transcript + ' ';
+        }
+      }
+      if (transcript.trim()) {
+        const cur = $('rawNotes').value.trim();
+        $('rawNotes').value = cur ? `${cur} ${transcript.trim()}` : transcript.trim();
+        scheduleDraftSync();
+      }
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        showToast('❌ Error micro: ' + event.error);
+      }
+    };
+
+    recognition.onend = () => {
+      isRecordingVoice = false;
+      $('voiceDictateBtn').textContent = '🎙️ Dictar por voz';
+      $('voiceDictateBtn').classList.remove('btn-danger');
+    };
+
+    try {
+      recognition.start();
+    } catch (err) {
+      showToast('❌ No se pudo iniciar el micro: ' + err.message);
+    }
   });
 
   // ===== INIT =====
